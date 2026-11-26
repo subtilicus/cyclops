@@ -15,6 +15,7 @@ mod gpr;
 mod hdr_gpu;
 mod hwjpeg;
 mod icons;
+mod instance;
 mod libraw;
 mod loader;
 mod ops;
@@ -47,7 +48,13 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 fn main() -> eframe::Result {
     perflog::startup("main");
     diag::init();
-    let start = std::env::args_os().nth(1).map(PathBuf::from);
+    let arg = std::env::args_os().nth(1);
+    // One Cyclops at a time: a running instance takes the path and comes to the front.
+    if instance::forward_to_running(arg.as_deref()) {
+        return Ok(());
+    }
+    let requests = instance::listen();
+    let start = arg.map(PathBuf::from);
     // Windows: render with DirectX 12 and present through DirectComposition, the only
     // combination whose swapchain supports alpha, which the translucent Mica/Acrylic window
     // needs. (wgpu otherwise often picks Vulkan, whose Windows surfaces are opaque.)
@@ -85,6 +92,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Cyclops",
         options,
-        Box::new(move |cc| Ok(Box::new(app::CyclopsApp::new(cc, start)))),
+        Box::new(move |cc| Ok(Box::new(app::CyclopsApp::new(cc, start, requests)))),
     )
 }

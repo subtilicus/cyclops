@@ -567,10 +567,17 @@ pub struct CyclopsApp {
     frame_no: u64,
     max_texture_side: u32,
     screen_side: u32,
+    /// Paths handed over by later launches of Cyclops (see `instance`).
+    instance_requests: std::sync::mpsc::Receiver<crate::instance::Request>,
 }
 
 impl CyclopsApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, start: Option<PathBuf>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        start: Option<PathBuf>,
+        instance_requests: std::sync::mpsc::Receiver<crate::instance::Request>,
+    ) -> Self {
+        crate::instance::set_context(cc.egui_ctx.clone());
         crate::perflog::startup("window and GPU ready");
         let stored = |key: &str| cc.storage.and_then(|s| s.get_string(key));
         let flag = |key: &str, default: bool| stored(key).map_or(default, |s| s == "true");
@@ -705,19 +712,11 @@ impl CyclopsApp {
             frame_no: 0,
             max_texture_side: 8192,
             screen_side: 2560,
+            instance_requests,
         };
 
         match start {
-            Some(p) if p.is_file() => {
-                if let Some(parent) = p.parent() {
-                    app.navigate(parent.to_path_buf());
-                    if let Some(i) = app.entries.iter().position(|e| e.path == p) {
-                        app.selected = Some(i);
-                        app.open_viewer(i);
-                    }
-                }
-            }
-            Some(p) if p.is_dir() || fs::is_virtual(&p) => app.navigate(p),
+            Some(p) if app.open_target(&p) => {}
             _ => {
                 let pictures = app.roots.iter().find(|(l, _)| l == "Pictures");
                 let fallback = pictures.or(app.roots.first()).map(|(_, p)| p.clone());
@@ -750,6 +749,48 @@ impl CyclopsApp {
     }
 
     // ------------------------------------------------------------------ navigation
+
+    /// Opens a file in the viewer or browses a folder; false if `path` is neither.
+    fn open_target(&mut self, path: &Path) -> bool {
+        if path.is_file() {
+            let Some(parent) = path.parent() else { return false };
+            if self.folder.as_deref() == Some(parent) {
+                self.sync_folder(); // the file may be new since the folder was listed
+            }
+            self.navigate(parent.to_path_buf());
+            if let Some(i) = self.entries.iter().position(|e| e.path == path) {
+                self.selected = Some(i);
+                self.open_viewer(i);
+            }
+            true
+        } else if path.is_dir() || fs::is_virtual(path) {
+            if self.viewer.is_some() {
+                self.close_viewer(&self.ctx.clone());
+            }
+            self.navigate(path.to_path_buf());
+            true
+        } else {
+            false
+        }
+    }
+
+    /// A later launch of Cyclops handed us a path (or just asked to be shown).
+    fn receive_instance_requests(&mut self, ctx: &egui::Context) {
+        let mut any = false;
+        while let Ok(request) = self.instance_requests.try_recv() {
+            any = true;
+            if let Some(path) = request {
+                self.dialog = None;
+                self.settings_page = None;
+                self.inline_rename = None;
+                self.open_target(&path);
+            }
+        }
+        if any {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+    }
 
     fn navigate(&mut self, folder: PathBuf) {
         if self.folder.as_ref() == Some(&folder) {
@@ -3658,6 +3699,7 @@ impl eframe::App for CyclopsApp {
             self.screen_side = ((m.x.max(m.y)) * ctx.pixels_per_point()).ceil() as u32;
         }
         self.receive(&ctx);
+        self.receive_instance_requests(&ctx);
 
         // F, F11 and Alt+Enter toggle fullscreen everywhere (unless typing in a text field).
         let in_viewer = self.viewer.is_some();
