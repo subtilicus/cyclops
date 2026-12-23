@@ -551,6 +551,8 @@ pub struct CyclopsApp {
     was_focused: bool,
     /// Whether the restored window geometry has been checked against the current screen.
     window_checked: bool,
+    /// Last window state (eframe's format) saved while the window wasn't minimized.
+    window_state: Option<String>,
     /// Skin and material the native window was last styled for.
     chrome_state: Option<(bool, crate::chrome::Material)>,
     dialog: Option<Dialog>,
@@ -704,6 +706,7 @@ impl CyclopsApp {
             was_focused: true,
             chrome_state: None,
             window_checked: false,
+            window_state: crate::window_state::load(cc.storage),
             dialog: None,
             toast: None,
             preview_view: ZoomPan::default(),
@@ -3790,6 +3793,7 @@ impl eframe::App for CyclopsApp {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        crate::window_state::fix_saved(storage, &mut self.window_state);
         if let Some(f) = &self.folder {
             storage.set_string("last_folder", f.display().to_string());
         }

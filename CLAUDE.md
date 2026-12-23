@@ -44,6 +44,7 @@ support (camera RAW, HDR, GPU textures, video). Version and licence live in `Car
 | `video.rs` | Video through the Media Foundation media engine (no bundled codecs) |
 | `chrome.rs`, `theme.rs`, `icons.rs` | DWM title bar/Mica/icon, skins, vector icons |
 | `shell.rs`, `fs.rs`, `ops.rs`, `editor.rs`, `clipboard.rs` | Explorer integration, listing/sorting, Recycle Bin/rename, external editor, clipboard |
+| `window_state.rs` | Keeps minimized (0×0) geometry out of the remembered window size |
 | `perflog.rs`, `diag.rs` | Developer log (`%LOCALAPPDATA%\Cyclops\perf.log`) incl. startup milestones |
 
 `third_party/`: LibRaw, GoPro GPR SDK (with Adobe DNG SDK/XMP, expat), Basis Universal, zstd —

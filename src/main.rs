@@ -24,6 +24,7 @@ mod shell;
 mod theme;
 mod video;
 mod wic;
+mod window_state;
 
 use std::path::PathBuf;
 
@@ -70,11 +71,12 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Cyclops Image Browser")
             .with_app_id("cyclops")
-            .with_inner_size([1400.0, 900.0])
-            .with_min_inner_size([640.0, 400.0])
+            .with_inner_size(window_state::DEFAULT_SIZE)
+            .with_min_inner_size(window_state::MIN_SIZE)
             .with_transparent(true),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: wgpu_options(),
+        window_builder: Some(Box::new(window_state::fix_restored)),
         ..Default::default()
     };
     // Windows takes the icon from the exe's resources (see `chrome::style`). An empty icon keeps
